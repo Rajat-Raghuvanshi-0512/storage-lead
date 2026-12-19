@@ -1,155 +1,182 @@
 # StorageLead AI
 
-> White-label AI enquiry qualification for self-storage operators, distributed through digital, web and marketing agencies.
+> White-label AI enquiry qualification for self-storage operators, distributed through digital, web, and marketing agencies.
 
-**Project status:** Product definition / MVP planning  
-**Product name:** StorageLead AI (working name; verify domain and trademark availability before public launch)  
-**Business model:** B2B2B, agency wholesale SaaS  
-**Initial vertical:** Self-storage operators  
-**Primary market hypothesis:** UK-based specialist agencies serving self-storage businesses
+**Status:** Pilot-Ready MVP (Phases 1–6 Complete · Production Readiness Audited)  
+**Business model:** B2B2B Agency Wholesale SaaS  
+**Vertical:** Self-storage operators (multi-location supported)  
+**Deferred until pilot validation (Phase 7):** Stripe billing, automated website crawling, CRM webhooks
 
 ---
 
-## 1. What we are building
+## Overview
 
-StorageLead AI is a multi-tenant SaaS platform that lets an agency provide an AI-powered website enquiry assistant to its self-storage clients under the agency's branding.
+**StorageLead AI** is a multi-tenant SaaS platform that enables digital and marketing agencies to deploy a branded AI website enquiry assistant across their self-storage clients—without replacing the operator's booking system or inventing quotes and live unit availability.
 
-The assistant should answer questions using business-approved information, ask useful qualification questions, capture structured enquiries and route those enquiries to the relevant storage business or location.
+The assistant answers visitor questions strictly from each storage business's approved knowledge base, qualifies storage-specific requirements across multi-turn conversations, collects explicit contact consent, and routes structured enquiries to the right business or location via dashboard and email notifications.
 
-The platform is sold to agencies. Agencies manage and resell it to their storage-operator customers. Storage operators can receive a restricted login to view their own leads and conversations.
+### How It Works
 
-### The core promise
+1. **Agency Workspace (`/agency`):** Agencies sign up, create and manage multiple self-storage client businesses, configure multiple storage locations per client, monitor monthly conversation usage and audit logs, and invite team members or restricted storage-operator users.
+2. **Operator Portal (`/portal/[businessId]`):** Storage operators log into an isolated portal scoped strictly to their own business to manage leads, inspect chat transcripts, curate approved FAQs/policies, configure widget branding and allowed website domains, and export or purge data.
+3. **Website Chat Widget (`/widget.js` → `/embed/[publicWidgetId]`):** Installed via a single `<script>` tag on any storage operator's website. Runs inside an isolated iframe with per-widget `frame-ancestors` CSP, server-side origin checks, grounded Q&A, storage requirement extraction, and consent-gated lead capture.
 
-**Help self-storage businesses turn more website enquiries into useful, actionable leads — without replacing their existing booking system or making unsupported promises.**
+```html
+<script
+  src="https://your-app-domain.com/widget.js"
+  data-widget-id="wid_your_public_widget_id"
+  data-color="#3878EE"
+  defer
+></script>
+```
 
-## 2. The business model
+---
 
-This is a B2B2B model:
+## Key Features Implemented (Phases 1–6)
 
-1. **StorageLead AI (software provider):** builds, hosts, secures and maintains the platform.
-2. **Agency (paying customer / distribution partner):** purchases wholesale access, brands the widget, manages its client accounts and resells the service.
-3. **Storage operator (agency's customer):** uses the assistant on its website and receives enquiries.
+- **Multi-Tenant Agency & Operator RBAC:**
+  - Roles: `platform_admin`, `agency_owner`, `agency_admin`, `agency_member`, `business_admin`, `business_staff`.
+  - Email-matched, expiring, atomically accepted `/invite/[token]` onboarding links.
+  - Strict tenant isolation enforced in both server route handlers and PostgreSQL Row Level Security (RLS).
+- **Grounded AI Enquiry Assistant:**
+  - Powered by the **OpenAI Responses API** with strict JSON Schema **Structured Outputs** and `text-embedding-3-small` + `pgvector` hybrid retrieval (plus a clearly labelled **Deterministic Demo Mode** when `OPENAI_API_KEY` is omitted).
+  - Answers only from `approved` + `active` knowledge sources belonging to the resolved `business_id` (and optional `location_id`).
+  - Application-layer post-validation guards against hallucinated currency quotes, booking confirmations, and premature staff-notification claims.
+  - Prompt-injection refusal, multi-turn storage requirement accumulation, monthly business conversation caps, and a 30-turn per-conversation safety cap.
+- **Storage-Specific Lead Qualification & Routing:**
+  - Captures preferred location, storage requirement (`household_goods`, `business_stock`, `vehicle`, `student_storage`, `archive_documents`, `other`), space/property size, move-in timing, duration, contact preferences, and explicit consent with ISO timestamp.
+  - Branded transactional email notifications via **Resend** (or PII-redacted dev logs when unconfigured).
+- **White-Label Embeddable Widget:**
+  - Configurable assistant name, welcome message, suggested questions, primary hex colour (with automatic WCAG AA contrast calculation), and brand logo upload (accepts PNG/JPEG/WebP up to 5 MB, auto-optimised to ≤ 256 KB with server-side magic-byte validation).
+  - Enforced allowed website origins (`Origin`/`Referer` + `Content-Security-Policy: frame-ancestors`), rate limiting, and bounded JSON payloads.
+- **Privacy, Auditability & UK GDPR Controls:**
+  - Per-business configurable retention period (`30–2,555` days, default `365`).
+  - Formula-injection-safe Lead CSV/JSON export and full Business JSON archive export.
+  - Confirmation-gated enquiry/conversation purge and agency-only business deletion.
+  - Structured, PII-redacted logging and agency-level `audit_logs` viewer.
+- **Interactive Public Demo (`/demo` & `/demo/dashboard`):**
+  - Pre-seeded with fictional UK storage operators (**Harbourside Self Storage** and **Northgate Storage**) so agencies can preview the end-to-end chat, knowledge base, and lead dashboard immediately. Demo write routes are automatically locked read-only in production.
 
-Initial pricing is a hypothesis to validate, not a final commitment:
+---
 
-- Wholesale: test approximately **£15–£25 per active location per month**, with usage allowances.
-- Agency resale: agencies may test approximately **£49–£79 per location per month**.
-- Charge separately for custom integrations, exceptional onboarding or work outside the standard product.
-- Never offer unlimited AI usage without measured costs and fair-use limits.
+## Tech Stack
 
-See [`docs/BUSINESS_MODEL.md`](docs/BUSINESS_MODEL.md).
+| Layer | Technology |
+|---|---|
+| **Framework** | Next.js `16.5` (App Router, Turbopack, Cache Components, React Compiler), React `19.3`, TypeScript `5.9` (`strict: true`) |
+| **Styling & UI** | Tailwind CSS `4.3`, `shadcn/ui` (`base-nova` / `@base-ui/react`), Lucide icons, self-hosted `geist` font |
+| **Database & Auth** | Supabase PostgreSQL + `pgvector` + Supabase Auth SSR (`@supabase/ssr`, `@supabase/supabase-js`) + PostgreSQL RLS |
+| **AI & Retrieval** | OpenAI Responses API (`openai`), JSON Schema Structured Outputs, hybrid lexical + `pgvector` cosine search |
+| **Email** | Resend (`resend`) with HTML + plain-text templates |
+| **Validation & Testing** | Zod `4.6`, Vitest `5.1`, Testing Library, `pnpm` |
 
-## 3. MVP boundaries
+---
 
-### Build first
+## Project Structure
 
-- Agency registration and workspace.
-- Create and manage storage-operator businesses and locations.
-- Agency members and restricted operator users.
-- Business-specific knowledge sources / FAQs.
-- Website chat widget installed with a small script.
-- AI answers grounded in approved business information.
-- Storage-specific enquiry qualification.
-- Lead and conversation dashboard.
-- Email notifications to the configured team.
-- Per-location usage tracking and basic limits.
-- Tenant isolation, auditability and privacy controls.
+```text
+├── docs/                       # Product spec, architecture, brand guide, AI safety & deployment runbook
+├── public/                     # Static assets & local widget embed test host (widget-test-host.html)
+├── scripts/
+│   └── db.mjs                  # Transactional SQL migration & seed runner (pnpm db:migrate / db:seed)
+├── supabase/
+│   ├── migrations/             # 7 ordered PostgreSQL/RLS/pgvector migrations
+│   └── seed.sql                # Idempotent synthetic demo seed data
+└── src/
+    ├── app/                    # Next.js App Router pages & Route Handlers
+    │   ├── agency/             # Agency workspace pages (/agency, businesses, locations, leads, usage, team, settings)
+    │   ├── portal/[businessId]/# Isolated operator portal pages (overview, leads, conversations, locations, knowledge, widget, settings)
+    │   ├── demo/               # Interactive demo widget & dashboard
+    │   ├── embed/[publicWidgetId]/ # Isolated iframe chat widget page
+    │   ├── widget.js/          # Lightweight cross-site embed loader script
+    │   └── api/                # Auth, agency, business, widget, invitation & demo API routes
+    ├── components/             # Domain-oriented UI (marketing, agency, portal, widget, demo, shadcn/ui)
+    ├── domain/                 # Zod schemas, domain types & synthetic seed definitions
+    ├── lib/                    # Browser utilities (Supabase browser client, 5 MB logo auto-compressor)
+    ├── proxy.ts                # Next.js 16 proxy: dynamic widget frame-ancestors CSP + SSR auth guard
+    └── server/                 # Server-only modules (AI assistant, retrieval, RBAC, repositories, security, notifications, privacy)
+```
 
-### Do not build in the first MVP
+---
 
-- Booking, payment or inventory management.
-- Real-time storage unit availability unless a verified integration is explicitly implemented.
-- WhatsApp, voice AI or phone agents.
-- A general-purpose chatbot builder.
-- A large integration marketplace.
-- Automated marketing follow-ups or bulk campaigns.
-- Custom domains and fully custom client portals before the core workflow is validated.
+## Quick Start (Local Development)
 
-The assistant must never invent prices, availability, insurance terms, access rules or policies. When information is missing, it should say so and offer a human follow-up.
+### 1. Prerequisites
+- Node.js 20+
+- `pnpm` (`corepack enable` or `npm install -g pnpm`)
+- Optional for full persistence & auth: a [Supabase](https://supabase.com) PostgreSQL project (without Supabase env vars, `/demo` still runs using the local in-memory demo store).
 
-## 4. Primary users and roles
-
-| Role | Can do | Must not do |
-|---|---|---|
-| StorageLead platform admin | Manage platform operations, support and platform-level configuration | Browse customer data casually; all support access must be controlled and audited |
-| Agency owner/admin | Manage agency, team, businesses, locations, branding, usage and leads across its own clients | Access another agency's data |
-| Agency staff | Manage assigned agency clients according to permissions | Change billing or owner-level settings unless granted |
-| Storage operator admin | View and manage its own business locations, leads, conversations and approved knowledge | See other operators or agency-wide financial details |
-| Storage operator staff | View assigned leads and conversations | Change platform, agency or unrelated business settings |
-| Website visitor | Chat with the assistant and submit an enquiry | Access dashboards, other conversations or internal knowledge-source settings |
-
-## 5. Product principles
-
-1. **Narrow before broad:** solve the self-storage enquiry workflow before expanding to other verticals.
-2. **Agency-first distribution:** agencies are the paying customers and primary route to market.
-3. **Human handoff:** AI qualifies and routes enquiries; staff remain responsible for quotes, availability and bookings unless a verified integration later changes this.
-4. **Grounded answers:** the assistant should answer only from approved, relevant business information.
-5. **Secure multi-tenancy:** every request and database operation must be scoped to the correct agency and business.
-6. **Operational simplicity:** prefer a modular monolith over microservices until scale or reliability requires a split.
-7. **Usage-aware economics:** measure AI usage per business/location and enforce plan limits.
-8. **No fake traction:** never show fabricated customers, testimonials, performance metrics or ROI claims.
-
-## 6. Technology stack
-
-> **Version decision (owner-approved):** Upgraded from the initial Next.js 14 baseline to the latest Next.js App Router (`16.5.x`), React `19.3.x`, Tailwind CSS `4.3.x`, TypeScript `5.9.x`, and `pnpm` for package management.
-
-- Next.js (latest App Router) + TypeScript (`strict: true`).
-- `pnpm` with lockfile pinning (`pnpm-lock.yaml`).
-- Tailwind CSS v4 + official `shadcn/ui` (`base-nova` / `@base-ui/react`, `components.json`).
-- Zod v4 for external input and AI structured output validation.
-- Supabase Auth + PostgreSQL (`@supabase/supabase-js`, `@supabase/ssr`).
-- PostgreSQL Row Level Security (RLS) for tenant boundaries.
-- pgvector for knowledge retrieval where semantic search is needed.
-- OpenAI Responses API for generation and structured outputs (with a clearly labelled Deterministic Demo Mode when `OPENAI_API_KEY` is unset).
-- Resend or equivalent transactional email provider.
-- Vitest + Testing Library for automated unit, UI, and tenant-isolation tests.
-- Vercel or equivalent hosting.
-- Stripe or an equivalent billing provider after pilot validation.
-
-### Local development commands
-
+### 2. Install & Configure Environment
 ```bash
 pnpm install
 cp .env.example .env.local
-pnpm db:setup   # Run all SQL migrations in order + synthetic seed (requires DATABASE_URL)
-pnpm dev        # Start local development server
-pnpm typecheck  # Run TypeScript checks
-pnpm lint       # Run ESLint
-pnpm test       # Run Vitest suite
-pnpm build      # Production build check
 ```
 
-Useful official references:
+Fill in `.env.local` (never commit `.env` or `.env.local`):
 
-- [Next.js App Router](https://nextjs.org/docs/app)
-- [Next.js Route Handlers](https://nextjs.org/docs/app/building-your-application/routing/route-handlers)
-- [Supabase Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security)
-- [OpenAI Responses API](https://developers.openai.com/api/reference/responses/overview)
-- [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+| Variable | Required | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_APP_URL` | Yes | Canonical app URL (e.g. `http://localhost:3000`) |
+| `WIDGET_BASE_URL` | Recommended | Origin used by `/widget.js` and `frame-ancestors` CSP |
+| `NEXT_PUBLIC_SUPABASE_URL` | For DB/Auth | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | For DB/Auth | Supabase publishable/anon key (protected by RLS) |
+| `SUPABASE_SERVICE_ROLE_KEY` | For DB/Auth | Server-only key for public widget resolution & system jobs |
+| `DATABASE_URL` | For CLI migrations | Supabase Postgres Session Pooler URI (CLI-only) |
+| `OPENAI_API_KEY` | Optional | Enables live OpenAI Responses API & `pgvector` embeddings (omit for Deterministic Demo Mode) |
+| `OPENAI_MODEL` | Optional | Responses API model (default: `gpt-4.1-mini`) |
+| `RESEND_API_KEY` | Optional | Enables live lead notification emails (omit for safe dev logs) |
+| `EMAIL_FROM` | Optional | Verified sender address in Resend |
+| `ENABLE_PUBLIC_DEMO_MUTATIONS` | Optional | Keep `false`/unset in production to prevent public demo abuse |
 
-## 7. Repository documentation
+### 3. Run Database Migrations & Synthetic Seed
+```bash
+pnpm db:setup     # Runs all supabase/migrations/*.sql in order + supabase/seed.sql
+```
+Or individually:
+```bash
+pnpm db:migrate   # Applies unapplied migrations (tracked in public._storagelead_migrations)
+pnpm db:seed      # Applies idempotent synthetic demo data (do not run in live customer prod)
+```
 
-Read these documents before implementing major features:
+### 4. Start the App
+```bash
+pnpm dev
+```
+- Marketing home: `http://localhost:3000`
+- Interactive demo: `http://localhost:3000/demo` & `http://localhost:3000/demo/dashboard`
+- Sign up / Agency workspace: `http://localhost:3000/signup` → `http://localhost:3000/agency`
+- Local widget embed test page: `http://localhost:3000/widget-test-host.html`
 
-- [`AGENTS.md`](AGENTS.md) — instructions for AI coding agents.
-- [`docs/PRODUCT_SPEC.md`](docs/PRODUCT_SPEC.md) — users, workflows, requirements and MVP acceptance criteria.
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — system design, tenant model, data model and API boundaries.
-- [`docs/BRAND_GUIDE.md`](docs/BRAND_GUIDE.md) — identity, visual theme, design system and copy tone.
-- [`docs/BUSINESS_MODEL.md`](docs/BUSINESS_MODEL.md) — customer model, responsibilities, pricing hypotheses and partner distribution.
-- [`docs/AI_AND_DATA_SAFETY.md`](docs/AI_AND_DATA_SAFETY.md) — AI behaviour, data protection, security and privacy requirements.
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) — phased build plan and definition of done.
-- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — preview/production deployment, migrations, subprocessor inventory and pilot onboarding runbook.
+---
 
-## 8. Instructions for the first coding session
+## Verification & Quality Gates
 
-Do not generate the whole application in one pass.
+```bash
+pnpm typecheck    # TypeScript strict check (tsc --noEmit)
+pnpm lint         # ESLint + React Compiler rules
+pnpm test         # Vitest suite (9 test files, 64 tests incl. 17 AI/security evals & 2-agency E2E isolation tests)
+pnpm build        # Next.js production build verification
+```
 
-1. Inspect the repository and report what already exists.
-2. Read `AGENTS.md` and all relevant documents in `docs/`.
-3. Create a concise implementation plan with the first milestone only.
-4. If the repository is empty, scaffold the agreed stack with TypeScript and a clean, maintainable folder structure.
-5. Build the first milestone: **a demo business, a working chat experience, grounded FAQ answers using seeded fictional data, structured lead capture and a simple leads dashboard**.
-6. Add tests for the core workflow and explain how to run the app locally.
-7. Do not implement billing, full white-label custom domains, WhatsApp or booking integrations in the first milestone.
+---
 
-The first milestone should prove the customer journey end-to-end before the full agency platform is built.
+## Security & AI Safety Guardrails
+
+- **Database & API isolation:** Every tenant-owned table enforces PostgreSQL RLS (`anon` privileges revoked), cross-table `agency_id ↔ business_id` consistency checks, and column-immutability triggers on `businesses` and `leads`.
+- **Zero browser secret exposure:** Server secrets (`SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY`, `RESEND_API_KEY`, `DATABASE_URL`) are strictly server-only (`server-only` guards) and verified absent from `.next/static/` client bundles.
+- **No fabricated claims:** The assistant never quotes unapproved prices, confirms bookings, or guarantees live unit availability; missing information triggers a clear staff follow-up offer.
+- **HTTP & widget hardening:** Baseline security headers (`X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options: DENY` on non-embed routes), dynamic `frame-ancestors` CSP on `/embed/*`, origin allowlists, and sliding-window rate limiting on auth, invite, demo, and public widget routes.
+
+---
+
+## Documentation
+
+- [`docs/PRODUCT_SPEC.md`](docs/PRODUCT_SPEC.md) — Users, workflows, requirements, and MVP acceptance criteria
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Multi-tenant model, schema, and API boundaries
+- [`docs/AI_AND_DATA_SAFETY.md`](docs/AI_AND_DATA_SAFETY.md) — AI guardrails, security model, and UK GDPR checklist
+- [`docs/BRAND_GUIDE.md`](docs/BRAND_GUIDE.md) — Brand identity, colour tokens, typography, and UI principles
+- [`docs/BUSINESS_MODEL.md`](docs/BUSINESS_MODEL.md) — Agency wholesale pricing hypotheses and distribution model
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Phased delivery roadmap (Phases 1–7)
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — Preview/production deployment, migrations, backups, and pilot onboarding runbook
+- [`supabase/migrations/README.md`](supabase/migrations/README.md) — Database migration order and CLI instructions
+- [`AGENTS.md`](AGENTS.md) — Engineering guardrails for AI coding contributors
